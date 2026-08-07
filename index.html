@@ -161,7 +161,7 @@
             box-shadow: 0 1px 3px rgba(0,0,0,0.5);
         }
 
-        #fileInput {
+        #fileInput, #importInput {
             display: none;
         }
 
@@ -404,6 +404,8 @@
         }
 
         .btn-save { background: #0055aa; color: #fff; }
+        .btn-export { background: #f0a500; color: #000; }
+        .btn-import { background: #00aaff; color: #000; }
         .btn-close { background: #444; color: #fff; }
     </style>
 </head>
@@ -474,8 +476,15 @@
             <label style="font-size:10px; margin-bottom:4px; text-align:left;">Kayıtlı Listeyi Yükle:</label>
             <select id="savedPlaylistsSelect"></select>
             
-            <div class="modal-actions" style="margin-top:10px;">
-                <button id="loadPlaylistBtn" class="btn-save">Yükle</button>
+            <div style="display:flex; gap:6px; margin-bottom:12px;">
+                <button id="loadPlaylistBtn" class="btn-save" style="flex:1;">Yükle</button>
+                <button id="exportPlaylistBtn" class="btn-export" style="flex:1;">Dışa Aktar</button>
+            </div>
+
+            <input type="file" id="importInput" accept=".json" />
+            <button id="importPlaylistBtn" class="btn-import" style="width:100%; margin-bottom:12px;">Yedekten İçe Aktar</button>
+
+            <div class="modal-actions">
                 <button id="closeModalBtn" class="btn-close">Kapat</button>
             </div>
         </div>
@@ -504,6 +513,9 @@
         const playlistNameInput = document.getElementById('playlistNameInput');
         const savedPlaylistsSelect = document.getElementById('savedPlaylistsSelect');
         const loadPlaylistBtn = document.getElementById('loadPlaylistBtn');
+        const exportPlaylistBtn = document.getElementById('exportPlaylistBtn');
+        const importPlaylistBtn = document.getElementById('importPlaylistBtn');
+        const importInput = document.getElementById('importInput');
 
         let tracks = [];
         let currentTrackIndex = -1;
@@ -798,6 +810,84 @@
             };
         });
 
+        exportPlaylistBtn.addEventListener('click', () => {
+            const selectedName = savedPlaylistsSelect.value;
+            if (!selectedName) return alert("Lütfen dışa aktarmak için bir liste seçin.");
+
+            const tx = db.transaction(["playlists"], "readonly");
+            tx.objectStore("playlists").get(selectedName).onsuccess = async (e) => {
+                const playlistData = e.target.result;
+                if (!playlistData) return;
+
+                const exportedTracks = await Promise.all(playlistData.tracks.map(async t => {
+                    const base64 = await fileToBase64(t.file);
+                    return { name: t.name, type: t.file.type, data: base64 };
+                }));
+
+                const exportObj = { name: playlistData.name, tracks: exportedTracks };
+                const blob = new Blob([JSON.stringify(exportObj)], { type: 'application/json' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = `${playlistData.name}.json`;
+                a.click();
+            };
+        });
+
+        importPlaylistBtn.addEventListener('click', () => {
+            importInput.click();
+        });
+
+        importInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                try {
+                    const importObj = JSON.parse(event.target.result);
+                    if (!importObj.name || !importObj.tracks) throw new Error();
+
+                    const newTracks = importObj.tracks.map(t => {
+                        const fileBlob = base64ToFile(t.data, t.name, t.type);
+                        return { name: t.name, file: fileBlob };
+                    });
+
+                    const playlistData = { name: importObj.name, tracks: newTracks };
+                    const tx = db.transaction(["playlists"], "readwrite");
+                    tx.objectStore("playlists").put(playlistData);
+                    tx.oncomplete = () => {
+                        alert("Playlist içeri aktarıldı!");
+                        loadSavedPlaylistNames();
+                        importInput.value = "";
+                    };
+                } catch (err) {
+                    alert("Geçersiz yedek dosyası!");
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = error => reject(error);
+            });
+        }
+
+        function base64ToFile(base64, filename, type) {
+            const arr = base64.split(',');
+            const mime = arr[0].match(/:(.*?);/)[1] || type;
+            const bstr = atob(arr[1]);
+            let n = bstr.length;
+            const u8arr = new Uint8Array(n);
+            while (n--) {
+                u8arr[n] = bstr.charCodeAt(n);
+            }
+            return new File([u8arr], filename, { type: mime });
+        }
+
         fileInput.addEventListener('change', (event) => {
             const files = Array.from(event.target.files);
             files.forEach((file) => {
@@ -915,7 +1005,6 @@
             playPauseButton.textContent = 'PAUSE';
             trackNameDisplay.textContent = cleanName.toUpperCase();
 
-            // iOS Lock Screen Media Metadata Güncelleme
             if ('mediaSession' in navigator) {
                 navigator.mediaSession.metadata = new MediaMetadata({
                     title: cleanName,
