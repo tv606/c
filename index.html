@@ -188,6 +188,7 @@
         .controls {
             display: flex;
             gap: 6px;
+            align-items: center;
         }
 
         .controls button {
@@ -202,6 +203,13 @@
             font-weight: bold;
             cursor: pointer;
             box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+        }
+
+        .controls button#playPause {
+            flex: 2;
+            padding: 14px 0;
+            font-size: 14px;
+            border-color: #0055aa;
         }
 
         .controls button:active, .controls button.active {
@@ -270,18 +278,18 @@
             align-items: center;
             -webkit-user-select: none;
             user-select: none;
-            -webkit-touch-callout: none;
             background-color: #101419;
-            touch-action: pan-y;
+            transition: background 0.15s ease;
+        }
+
+        #playlist li.drag-over {
+            border-top: 2px solid #f0a500;
+            background-color: #1a2636;
         }
 
         #playlist li.touch-dragging {
-            opacity: 0.8;
+            opacity: 0.5;
             background-color: #003366 !important;
-            border: 1px dashed #00ccff;
-            z-index: 1000;
-            position: relative;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.8);
         }
 
         #playlist li.active {
@@ -334,19 +342,74 @@
             font-size: 14px;
             color: #777;
             padding: 4px 8px;
-            touch-action: none;
             cursor: grab;
+            touch-action: none;
         }
 
         #playlist li.active .drag-handle {
             color: #fff;
         }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+        }
+
+        .modal-content {
+            background: #1c2024;
+            border: 2px solid #3a3f47;
+            border-radius: 12px;
+            padding: 16px;
+            width: 90%;
+            max-width: 320px;
+            color: #fff;
+            font-family: Arial, sans-serif;
+        }
+
+        .modal-content h3 {
+            margin-top: 0;
+            font-size: 14px;
+            color: #f0a500;
+            border-bottom: 1px solid #333;
+            padding-bottom: 8px;
+        }
+
+        .modal-content input, .modal-content select {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 10px;
+            background: #0d1117;
+            border: 1px solid #444;
+            color: #fff;
+            border-radius: 4px;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 6px;
+            justify-content: flex-end;
+        }
+
+        .modal-actions button {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .btn-save { background: #0055aa; color: #fff; }
+        .btn-close { background: #444; color: #fff; }
     </style>
 </head>
 <body>
 
     <div class="casio-watch-case">
-        
         <div class="casio-dial">
             
             <div class="casio-header">
@@ -393,10 +456,28 @@
             <div class="controls">
                 <button id="repeatMode">REP</button>
                 <button id="shuffle">SHUF</button>
+                <button id="playlistManagerBtn">LST</button>
                 <button id="clearPlaylist" style="color: #ff3366;">CLR</button>
             </div>
 
             <ul id="playlist"></ul>
+        </div>
+    </div>
+
+    <div id="playlistModal" class="modal">
+        <div class="modal-content">
+            <h3>PLAYLIST YÖNETİMİ</h3>
+            <label style="font-size:10px; margin-bottom:4px; text-align:left;">Mevcut Listeyi Kaydet:</label>
+            <input type="text" id="playlistNameInput" placeholder="Liste adı girin...">
+            <button id="savePlaylistBtn" class="btn-save" style="width:100%; margin-bottom:12px;">Kaydet</button>
+
+            <label style="font-size:10px; margin-bottom:4px; text-align:left;">Kayıtlı Listeyi Yükle:</label>
+            <select id="savedPlaylistsSelect"></select>
+            
+            <div class="modal-actions" style="margin-top:10px;">
+                <button id="loadPlaylistBtn" class="btn-save">Yükle</button>
+                <button id="closeModalBtn" class="btn-close">Kapat</button>
+            </div>
         </div>
     </div>
 
@@ -416,23 +497,35 @@
         const trackNameDisplay = document.getElementById('trackNameDisplay');
         const loopIndicator = document.getElementById('loopIndicator');
 
+        const playlistManagerBtn = document.getElementById('playlistManagerBtn');
+        const playlistModal = document.getElementById('playlistModal');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const savePlaylistBtn = document.getElementById('savePlaylistBtn');
+        const playlistNameInput = document.getElementById('playlistNameInput');
+        const savedPlaylistsSelect = document.getElementById('savedPlaylistsSelect');
+        const loadPlaylistBtn = document.getElementById('loadPlaylistBtn');
+
         let tracks = [];
         let currentTrackIndex = -1;
         let repeatMode = 'all';
         let isShuffle = false;
         let isDragging = false;
         let db = null;
-
-        let activeTouchLi = null;
-        let touchStartIdx = -1;
+        
+        let draggedIndex = null;
+        let touchStartIdx = null;
+        let targetTouchLi = null;
 
         const dbName = "CasioPlayerDB";
-        const request = indexedDB.open(dbName, 1);
+        const request = indexedDB.open(dbName, 2);
 
         request.onupgradeneeded = (e) => {
             db = e.target.result;
             if (!db.objectStoreNames.contains("tracks")) {
                 db.createObjectStore("tracks", { keyPath: "id", autoIncrement: true });
+            }
+            if (!db.objectStoreNames.contains("playlists")) {
+                db.createObjectStore("playlists", { keyPath: "name" });
             }
         };
 
@@ -499,6 +592,21 @@
             });
         }
 
+        function moveTrack(fromIndex, toIndex) {
+            if (fromIndex === null || toIndex === null || fromIndex === toIndex) return;
+            const currentTrack = tracks[currentTrackIndex];
+            
+            const movedTrack = tracks.splice(fromIndex, 1)[0];
+            tracks.splice(toIndex, 0, movedTrack);
+
+            if (currentTrackIndex !== -1) {
+                currentTrackIndex = tracks.indexOf(currentTrack);
+            }
+
+            renderAllTracks();
+            updateDBOrder();
+        }
+
         function removeTrackAtIndex(index) {
             const track = tracks[index];
             if (!track) return;
@@ -529,6 +637,7 @@
         function renderTrackInUI(track, index) {
             const listItem = document.createElement('li');
             listItem.dataset.index = index;
+            listItem.draggable = true;
 
             const cleanName = track.name.replace(/\.(mp3|wav)$/i, '');
 
@@ -547,7 +656,6 @@
             const deleteBtn = document.createElement('button');
             deleteBtn.className = 'delete-btn';
             deleteBtn.textContent = '✕';
-            deleteBtn.title = "Şarkıyı sil";
 
             deleteBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -573,53 +681,121 @@
                 playTrack(currentTrackIndex);
             });
 
-            handleSpan.addEventListener('touchstart', (e) => {
+            listItem.addEventListener('dragstart', (e) => {
+                draggedIndex = index;
+                e.dataTransfer.effectAllowed = 'move';
+            });
+
+            listItem.addEventListener('dragover', (e) => {
                 e.preventDefault();
-                activeTouchLi = listItem;
-                touchStartIdx = parseInt(listItem.dataset.index);
+                listItem.classList.add('drag-over');
+            });
+
+            listItem.addEventListener('dragleave', () => {
+                listItem.classList.remove('drag-over');
+            });
+
+            listItem.addEventListener('drop', (e) => {
+                e.preventDefault();
+                listItem.classList.remove('drag-over');
+                moveTrack(draggedIndex, index);
+            });
+
+            handleSpan.addEventListener('touchstart', (e) => {
+                touchStartIdx = index;
                 listItem.classList.add('touch-dragging');
+            }, { passive: true });
+
+            handleSpan.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                const el = document.elementFromPoint(touch.clientX, touch.clientY);
+                if (el) {
+                    const li = el.closest('li');
+                    document.querySelectorAll('#playlist li').forEach(item => item.classList.remove('drag-over'));
+                    if (li && li !== listItem) {
+                        targetTouchLi = li;
+                        li.classList.add('drag-over');
+                    }
+                }
             }, { passive: false });
+
+            handleSpan.addEventListener('touchend', () => {
+                listItem.classList.remove('touch-dragging');
+                document.querySelectorAll('#playlist li').forEach(item => item.classList.remove('drag-over'));
+                if (targetTouchLi) {
+                    const targetIdx = parseInt(targetTouchLi.dataset.index);
+                    moveTrack(touchStartIdx, targetIdx);
+                    targetTouchLi = null;
+                }
+                touchStartIdx = null;
+            });
 
             playlist.appendChild(listItem);
         }
 
-        playlist.addEventListener('touchmove', (e) => {
-            if (!activeTouchLi) return;
-            e.preventDefault();
+        playlistManagerBtn.addEventListener('click', () => {
+            playlistModal.style.display = 'flex';
+            loadSavedPlaylistNames();
+        });
 
-            const touchLocation = e.touches[0];
-            const targetElement = document.elementFromPoint(touchLocation.clientX, touchLocation.clientY);
+        closeModalBtn.addEventListener('click', () => {
+            playlistModal.style.display = 'none';
+        });
 
-            if (!targetElement) return;
+        savePlaylistBtn.addEventListener('click', () => {
+            const name = playlistNameInput.value.trim();
+            if (!name) return alert("Lütfen bir playlist adı yazın.");
+            if (tracks.length === 0) return alert("Liste boş, kaydedilemez.");
 
-            const targetLi = targetElement.closest('li');
-            if (targetLi && targetLi !== activeTouchLi && playlist.contains(targetLi)) {
-                const oldIndex = parseInt(activeTouchLi.dataset.index);
-                const newIndex = parseInt(targetLi.dataset.index);
+            const playlistData = {
+                name: name,
+                tracks: tracks.map(t => ({ name: t.name, file: t.file }))
+            };
 
-                const currentTrack = tracks[currentTrackIndex];
-                const movedTrack = tracks.splice(oldIndex, 1)[0];
-                tracks.splice(newIndex, 0, movedTrack);
+            const tx = db.transaction(["playlists"], "readwrite");
+            tx.objectStore("playlists").put(playlistData);
+            tx.oncomplete = () => {
+                alert("Playlist kaydedildi!");
+                playlistNameInput.value = "";
+                loadSavedPlaylistNames();
+            };
+        });
 
-                if (currentTrackIndex !== -1) {
-                    currentTrackIndex = tracks.indexOf(currentTrack);
-                }
+        function loadSavedPlaylistNames() {
+            savedPlaylistsSelect.innerHTML = "";
+            const tx = db.transaction(["playlists"], "readonly");
+            tx.objectStore("playlists").getAll().onsuccess = (e) => {
+                const list = e.target.result;
+                list.forEach(p => {
+                    const opt = document.createElement('option');
+                    opt.value = p.name;
+                    opt.textContent = p.name;
+                    savedPlaylistsSelect.appendChild(opt);
+                });
+            };
+        }
 
-                renderAllTracks();
-                activeTouchLi = playlist.children[newIndex];
-                if (activeTouchLi) {
-                    activeTouchLi.classList.add('touch-dragging');
-                }
-            }
-        }, { passive: false });
+        loadPlaylistBtn.addEventListener('click', () => {
+            const selectedName = savedPlaylistsSelect.value;
+            if (!selectedName) return;
 
-        playlist.addEventListener('touchend', () => {
-            if (activeTouchLi) {
-                activeTouchLi.classList.remove('touch-dragging');
-                activeTouchLi = null;
-                touchStartIdx = -1;
-                updateDBOrder();
-            }
+            const tx = db.transaction(["playlists"], "readonly");
+            tx.objectStore("playlists").get(selectedName).onsuccess = (e) => {
+                const playlistData = e.target.result;
+                if (!playlistData) return;
+
+                const clearTx = db.transaction(["tracks"], "readwrite");
+                clearTx.objectStore("tracks").clear().onsuccess = () => {
+                    const addTx = db.transaction(["tracks"], "readwrite");
+                    const store = addTx.objectStore("tracks");
+                    playlistData.tracks.forEach(t => store.add(t));
+                    addTx.oncomplete = () => {
+                        loadTracksFromDB();
+                        playlistModal.style.display = 'none';
+                    };
+                };
+            };
         });
 
         fileInput.addEventListener('change', (event) => {
@@ -728,11 +904,25 @@
                 item.classList.remove('active');
                 if (i === index) item.classList.add('active');
             });
-            audioPlayer.src = tracks[index].url;
+
+            const currentTrack = tracks[index];
+            const cleanName = currentTrack.name.replace(/\.(mp3|wav)$/i, '');
+
+            audioPlayer.src = currentTrack.url;
             audioPlayer.play();
+            
             playPauseButton.classList.add('active');
             playPauseButton.textContent = 'PAUSE';
-            trackNameDisplay.textContent = tracks[index].name.toUpperCase();
+            trackNameDisplay.textContent = cleanName.toUpperCase();
+
+            // iOS Lock Screen Media Metadata Güncelleme
+            if ('mediaSession' in navigator) {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: cleanName,
+                    artist: 'Casio Audio Player',
+                    album: 'Casio Chrono'
+                });
+            }
         }
 
         function nextTrack() {
