@@ -356,59 +356,87 @@
             display: none;
             position: fixed;
             top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.8);
+            background: rgba(0,0,0,0.85);
             justify-content: center;
             align-items: center;
             z-index: 2000;
+            padding: 16px;
         }
 
         .modal-content {
             background: #1c2024;
             border: 2px solid #3a3f47;
-            border-radius: 12px;
-            padding: 16px;
-            width: 90%;
-            max-width: 320px;
+            border-radius: 16px;
+            padding: 24px;
+            width: 100%;
+            max-width: 440px;
             color: #fff;
             font-family: Arial, sans-serif;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
         }
 
         .modal-content h3 {
             margin-top: 0;
-            font-size: 14px;
+            font-size: 16px;
             color: #f0a500;
             border-bottom: 1px solid #333;
-            padding-bottom: 8px;
+            padding-bottom: 12px;
+            margin-bottom: 16px;
+            letter-spacing: 0.5px;
         }
 
-        .modal-content input, .modal-content select {
+        .modal-content label {
+            font-size: 11px;
+            margin-bottom: 6px;
+            text-align: left;
+            background: transparent;
+            border: none;
+            padding: 0;
+            color: #aaa;
+        }
+
+        .modal-content input[type="text"], .modal-content select {
             width: 100%;
-            padding: 8px;
-            margin-bottom: 10px;
+            padding: 12px;
+            margin-bottom: 14px;
             background: #0d1117;
             border: 1px solid #444;
             color: #fff;
-            border-radius: 4px;
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .modal-content input[type="text"]:focus, .modal-content select:focus {
+            border-color: #0055aa;
+        }
+
+        .modal-content button {
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 13px;
+            transition: opacity 0.2s;
+        }
+
+        .modal-content button:hover {
+            opacity: 0.9;
         }
 
         .modal-actions {
             display: flex;
-            gap: 6px;
+            gap: 8px;
             justify-content: flex-end;
-        }
-
-        .modal-actions button {
-            padding: 6px 12px;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            font-weight: bold;
+            margin-top: 8px;
         }
 
         .btn-save { background: #0055aa; color: #fff; }
         .btn-export { background: #f0a500; color: #000; }
         .btn-import { background: #00aaff; color: #000; }
-        .btn-close { background: #444; color: #fff; }
+        .btn-delete { background: #ff3366; color: #fff; }
+        .btn-close { background: #444; color: #fff; width: 100px; }
     </style>
 </head>
 <body>
@@ -471,20 +499,22 @@
     <div id="playlistModal" class="modal">
         <div class="modal-content">
             <h3>PLAYLIST YÖNETİMİ</h3>
-            <label style="font-size:10px; margin-bottom:4px; text-align:left;">Mevcut Listeyi Kaydet:</label>
+            
+            <label>MEVCUT LİSTEYİ KAYDET:</label>
             <input type="text" id="playlistNameInput" placeholder="Liste adı girin...">
-            <button id="savePlaylistBtn" class="btn-save" style="width:100%; margin-bottom:12px;">Kaydet</button>
+            <button id="savePlaylistBtn" class="btn-save" style="width:100%; margin-bottom:20px;">Kaydet</button>
 
-            <label style="font-size:10px; margin-bottom:4px; text-align:left;">Kayıtlı Listeyi Yükle:</label>
+            <label>KAYITLI LİSTELERİ YÖNET:</label>
             <select id="savedPlaylistsSelect"></select>
             
-            <div style="display:flex; gap:6px; margin-bottom:12px;">
+            <div style="display:flex; gap:8px; margin-bottom:20px;">
                 <button id="loadPlaylistBtn" class="btn-save" style="flex:1;">Yükle</button>
-                <button id="exportPlaylistBtn" class="btn-export" style="flex:1;">ZIP Paket Yap</button>
+                <button id="exportPlaylistBtn" class="btn-export" style="flex:1;">ZIP Yap</button>
+                <button id="deleteSavedPlaylistBtn" class="btn-delete" style="flex:1;">Sil</button>
             </div>
 
             <input type="file" id="importInput" accept=".zip" />
-            <button id="importPlaylistBtn" class="btn-import" style="width:100%; margin-bottom:12px;">ZIP Paketi Yükle (.zip)</button>
+            <button id="importPlaylistBtn" class="btn-import" style="width:100%; margin-bottom:20px;">ZIP Paketi Yükle (.zip)</button>
 
             <div class="modal-actions">
                 <button id="closeModalBtn" class="btn-close">Kapat</button>
@@ -515,6 +545,7 @@
         const playlistNameInput = document.getElementById('playlistNameInput');
         const savedPlaylistsSelect = document.getElementById('savedPlaylistsSelect');
         const loadPlaylistBtn = document.getElementById('loadPlaylistBtn');
+        const deleteSavedPlaylistBtn = document.getElementById('deleteSavedPlaylistBtn');
         const exportPlaylistBtn = document.getElementById('exportPlaylistBtn');
         const importPlaylistBtn = document.getElementById('importPlaylistBtn');
         const importInput = document.getElementById('importInput');
@@ -812,7 +843,20 @@
             };
         });
 
-        // Şarkıları ve Playlist bilgisini .zip dosyası olarak paketleyip indirir
+        deleteSavedPlaylistBtn.addEventListener('click', () => {
+            const selectedName = savedPlaylistsSelect.value;
+            if (!selectedName) return alert("Lütfen silinecek bir liste seçin.");
+
+            if (confirm(`"${selectedName}" kayıtlı listesini silmek istediğinize emin misiniz?`)) {
+                const tx = db.transaction(["playlists"], "readwrite");
+                tx.objectStore("playlists").delete(selectedName);
+                tx.oncomplete = () => {
+                    alert(`"${selectedName}" silindi.`);
+                    loadSavedPlaylistNames();
+                };
+            }
+        });
+
         exportPlaylistBtn.addEventListener('click', async () => {
             const selectedName = savedPlaylistsSelect.value;
             if (!selectedName) return alert("Lütfen paketlemek için bir liste seçin.");
@@ -848,7 +892,6 @@
             importInput.click();
         });
 
-        // .zip dosyasını açıp ses dosyalarını ve playlist bilgisini geri yükler
         importInput.addEventListener('change', async (e) => {
             const file = e.target.files[0];
             if (!file) return;
@@ -878,11 +921,23 @@
                 const playlistData = { name: metadata.name, tracks: restoredTracks };
                 const tx = db.transaction(["playlists"], "readwrite");
                 tx.objectStore("playlists").put(playlistData);
+
                 tx.oncomplete = () => {
-                    alert(`"${metadata.name}" paketi ve ses dosyaları aktarıldı!`);
-                    loadSavedPlaylistNames();
-                    importInput.value = "";
-                    trackNameDisplay.textContent = "PAKET AKTARILDI";
+                    const clearTx = db.transaction(["tracks"], "readwrite");
+                    clearTx.objectStore("tracks").clear().onsuccess = () => {
+                        const addTx = db.transaction(["tracks"], "readwrite");
+                        const store = addTx.objectStore("tracks");
+                        
+                        restoredTracks.forEach(t => store.add({ name: t.name, file: t.file }));
+                        
+                        addTx.oncomplete = () => {
+                            loadTracksFromDB();
+                            loadSavedPlaylistNames();
+                            playlistModal.style.display = 'none';
+                            importInput.value = "";
+                            alert(`"${metadata.name}" paketi yüklendi ve listeye eklendi!`);
+                        };
+                    };
                 };
             } catch (err) {
                 alert("ZIP paketi okunamadı veya bozuk.");
