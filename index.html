@@ -482,7 +482,7 @@
             </div>
 
             <input type="file" id="importInput" accept=".json" />
-            <button id="importPlaylistBtn" class="btn-import" style="width:100%; margin-bottom:12px;">Yedekten İçe Aktar</button>
+            <button id="importPlaylistBtn" class="btn-import" style="width:100%; margin-bottom:12px;">Şablon İçe Aktar (.json)</button>
 
             <div class="modal-actions">
                 <button id="closeModalBtn" class="btn-close">Kapat</button>
@@ -810,22 +810,22 @@
             };
         });
 
+        // Hafif Dışa Aktarma (Sadece Şarkı İsimleri & Playlist Yapısı) (~2 KB)
         exportPlaylistBtn.addEventListener('click', () => {
             const selectedName = savedPlaylistsSelect.value;
             if (!selectedName) return alert("Lütfen dışa aktarmak için bir liste seçin.");
 
             const tx = db.transaction(["playlists"], "readonly");
-            tx.objectStore("playlists").get(selectedName).onsuccess = async (e) => {
+            tx.objectStore("playlists").get(selectedName).onsuccess = (e) => {
                 const playlistData = e.target.result;
                 if (!playlistData) return;
 
-                const exportedTracks = await Promise.all(playlistData.tracks.map(async t => {
-                    const base64 = await fileToBase64(t.file);
-                    return { name: t.name, type: t.file.type, data: base64 };
-                }));
+                const exportObj = {
+                    name: playlistData.name,
+                    trackNames: playlistData.tracks.map(t => t.name)
+                };
 
-                const exportObj = { name: playlistData.name, tracks: exportedTracks };
-                const blob = new Blob([JSON.stringify(exportObj)], { type: 'application/json' });
+                const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
                 const a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
                 a.download = `${playlistData.name}.json`;
@@ -837,6 +837,7 @@
             importInput.click();
         });
 
+        // Hafif Şablon İçe Aktarma
         importInput.addEventListener('change', (e) => {
             const file = e.target.files[0];
             if (!file) return;
@@ -845,18 +846,21 @@
             reader.onload = (event) => {
                 try {
                     const importObj = JSON.parse(event.target.result);
-                    if (!importObj.name || !importObj.tracks) throw new Error();
+                    if (!importObj.name || (!importObj.trackNames && !importObj.tracks)) throw new Error();
 
-                    const newTracks = importObj.tracks.map(t => {
-                        const fileBlob = base64ToFile(t.data, t.name, t.type);
-                        return { name: t.name, file: fileBlob };
-                    });
+                    const trackNames = importObj.trackNames || importObj.tracks.map(t => t.name);
 
-                    const playlistData = { name: importObj.name, tracks: newTracks };
+                    // Eşleşen dosyaları mevcut tracks içerisinden bul
+                    const matchedTracks = trackNames.map(name => {
+                        const found = tracks.find(t => t.name === name);
+                        return found ? { name: found.name, file: found.file } : null;
+                    }).filter(Boolean);
+
+                    const playlistData = { name: importObj.name, tracks: matchedTracks };
                     const tx = db.transaction(["playlists"], "readwrite");
                     tx.objectStore("playlists").put(playlistData);
                     tx.oncomplete = () => {
-                        alert("Playlist içeri aktarıldı!");
+                        alert(`"${importObj.name}" playlist yapısı aktarıldı!`);
                         loadSavedPlaylistNames();
                         importInput.value = "";
                     };
@@ -866,27 +870,6 @@
             };
             reader.readAsText(file);
         });
-
-        function fileToBase64(file) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.readAsDataURL(file);
-                reader.onload = () => resolve(reader.result);
-                reader.onerror = error => reject(error);
-            });
-        }
-
-        function base64ToFile(base64, filename, type) {
-            const arr = base64.split(',');
-            const mime = arr[0].match(/:(.*?);/)[1] || type;
-            const bstr = atob(arr[1]);
-            let n = bstr.length;
-            const u8arr = new Uint8Array(n);
-            while (n--) {
-                u8arr[n] = bstr.charCodeAt(n);
-            }
-            return new File([u8arr], filename, { type: mime });
-        }
 
         fileInput.addEventListener('change', (event) => {
             const files = Array.from(event.target.files);
