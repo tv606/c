@@ -11,6 +11,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Casio Player">
     <title>Casio X</title>
+    <!-- JSZip Kütüphanesi -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <style>
         * {
             box-sizing: border-box;
@@ -478,11 +480,11 @@
             
             <div style="display:flex; gap:6px; margin-bottom:12px;">
                 <button id="loadPlaylistBtn" class="btn-save" style="flex:1;">Yükle</button>
-                <button id="exportPlaylistBtn" class="btn-export" style="flex:1;">Dışa Aktar</button>
+                <button id="exportPlaylistBtn" class="btn-export" style="flex:1;">ZIP Paket Yap</button>
             </div>
 
-            <input type="file" id="importInput" accept=".json" />
-            <button id="importPlaylistBtn" class="btn-import" style="width:100%; margin-bottom:12px;">Şablon İçe Aktar (.json)</button>
+            <input type="file" id="importInput" accept=".zip" />
+            <button id="importPlaylistBtn" class="btn-import" style="width:100%; margin-bottom:12px;">ZIP Paketi Yükle (.zip)</button>
 
             <div class="modal-actions">
                 <button id="closeModalBtn" class="btn-close">Kapat</button>
@@ -810,26 +812,35 @@
             };
         });
 
-        // Hafif Dışa Aktarma (Sadece Şarkı İsimleri & Playlist Yapısı) (~2 KB)
-        exportPlaylistBtn.addEventListener('click', () => {
+        // Şarkıları ve Playlist bilgisini .zip dosyası olarak paketleyip indirir
+        exportPlaylistBtn.addEventListener('click', async () => {
             const selectedName = savedPlaylistsSelect.value;
-            if (!selectedName) return alert("Lütfen dışa aktarmak için bir liste seçin.");
+            if (!selectedName) return alert("Lütfen paketlemek için bir liste seçin.");
 
             const tx = db.transaction(["playlists"], "readonly");
-            tx.objectStore("playlists").get(selectedName).onsuccess = (e) => {
+            tx.objectStore("playlists").get(selectedName).onsuccess = async (e) => {
                 const playlistData = e.target.result;
                 if (!playlistData) return;
 
-                const exportObj = {
-                    name: playlistData.name,
-                    trackNames: playlistData.tracks.map(t => t.name)
-                };
+                trackNameDisplay.textContent = "ZIP OLUŞTURULUYOR...";
+                const zip = new JSZip();
+                
+                playlistData.tracks.forEach(t => {
+                    zip.file(t.name, t.file);
+                });
 
-                const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
+                const metadata = {
+                    name: playlistData.name,
+                    order: playlistData.tracks.map(t => t.name)
+                };
+                zip.file("playlist_info.json", JSON.stringify(metadata, null, 2));
+
+                const content = await zip.generateAsync({ type: "blob" });
                 const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
-                a.download = `${playlistData.name}.json`;
+                a.href = URL.createObjectURL(content);
+                a.download = `${playlistData.name}.zip`;
                 a.click();
+                trackNameDisplay.textContent = "ZIP HAZIR";
             };
         });
 
@@ -837,38 +848,46 @@
             importInput.click();
         });
 
-        // Hafif Şablon İçe Aktarma
-        importInput.addEventListener('change', (e) => {
+        // .zip dosyasını açıp ses dosyalarını ve playlist bilgisini geri yükler
+        importInput.addEventListener('change', async (e) => {
             const file = e.target.files[0];
             if (!file) return;
 
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                try {
-                    const importObj = JSON.parse(event.target.result);
-                    if (!importObj.name || (!importObj.trackNames && !importObj.tracks)) throw new Error();
+            try {
+                trackNameDisplay.textContent = "ZIP YÜKLENİYOR...";
+                const zip = await JSZip.loadAsync(file);
+                
+                const metaFile = zip.file("playlist_info.json");
+                if (!metaFile) throw new Error("Ayar dosyası eksik.");
+                
+                const metaText = await metaFile.async("text");
+                const metadata = JSON.parse(metaText);
 
-                    const trackNames = importObj.trackNames || importObj.tracks.map(t => t.name);
-
-                    // Eşleşen dosyaları mevcut tracks içerisinden bul
-                    const matchedTracks = trackNames.map(name => {
-                        const found = tracks.find(t => t.name === name);
-                        return found ? { name: found.name, file: found.file } : null;
-                    }).filter(Boolean);
-
-                    const playlistData = { name: importObj.name, tracks: matchedTracks };
-                    const tx = db.transaction(["playlists"], "readwrite");
-                    tx.objectStore("playlists").put(playlistData);
-                    tx.oncomplete = () => {
-                        alert(`"${importObj.name}" playlist yapısı aktarıldı!`);
-                        loadSavedPlaylistNames();
-                        importInput.value = "";
-                    };
-                } catch (err) {
-                    alert("Geçersiz yedek dosyası!");
+                const restoredTracks = [];
+                for (const name of metadata.order) {
+                    const zipItem = zip.file(name);
+                    if (zipItem) {
+                        const blob = await zipItem.async("blob");
+                        const audioFile = new File([blob], name, { type: blob.type || "audio/mpeg" });
+                        restoredTracks.push({ name: name, file: audioFile });
+                    }
                 }
-            };
-            reader.readAsText(file);
+
+                if (restoredTracks.length === 0) throw new Error("Şarkı bulunamadı.");
+
+                const playlistData = { name: metadata.name, tracks: restoredTracks };
+                const tx = db.transaction(["playlists"], "readwrite");
+                tx.objectStore("playlists").put(playlistData);
+                tx.oncomplete = () => {
+                    alert(`"${metadata.name}" paketi ve ses dosyaları aktarıldı!`);
+                    loadSavedPlaylistNames();
+                    importInput.value = "";
+                    trackNameDisplay.textContent = "PAKET AKTARILDI";
+                };
+            } catch (err) {
+                alert("ZIP paketi okunamadı veya bozuk.");
+                trackNameDisplay.textContent = "ERR: ZIP IMPORT";
+            }
         });
 
         fileInput.addEventListener('change', (event) => {
