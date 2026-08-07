@@ -29,7 +29,6 @@
             min-height: 100vh;
         }
 
-        /* Casio Saat Kasası Çerçevesi */
         .casio-watch-case {
             background-color: #0c0d0f; 
             border: 4px solid #2b2d31;
@@ -41,7 +40,6 @@
             position: relative;
         }
 
-        /* Saat Kadranı İçi (Mavi/Kırmızı Çizgili Panel) */
         .casio-dial {
             background-color: #0d1117;
             border: 3px solid #1a1f26;
@@ -54,7 +52,6 @@
             outline: 2px solid #000;
         }
 
-        /* Üst Casio Marka Yazıları */
         .casio-header {
             display: flex;
             justify-content: space-between;
@@ -64,7 +61,7 @@
             font-weight: bold;
             font-size: 13px;
             letter-spacing: 0.5px;
-            border-bottom: 2px solid #0055aa; /* İkonik Mavi Şerit */
+            border-bottom: 2px solid #0055aa;
             padding-bottom: 4px;
         }
 
@@ -74,7 +71,6 @@
             letter-spacing: 1px;
         }
 
-        /* Teknik Detay Yazıları */
         .casio-sub-labels {
             display: flex;
             justify-content: space-between;
@@ -90,7 +86,6 @@
             color: #f0a500;
         }
 
-        /* LCD Ekran Çerçevesi */
         .lcd-border {
             border: 3px solid #000;
             border-radius: 6px;
@@ -98,9 +93,8 @@
             padding: 2px;
         }
 
-        /* Gerçek Casio LCD Ekranı */
         .casio-lcd {
-            background-color: #b8c4b7; /* Klasik Yeşilimsi Gri LCD Rengi */
+            background-color: #b8c4b7;
             border-radius: 3px;
             padding: 8px;
             box-shadow: inset 2px 2px 5px rgba(0,0,0,0.4);
@@ -111,7 +105,6 @@
             color: #151e15;
         }
 
-        /* Şarkı İsmi Ekranı */
         #trackNameDisplay {
             font-size: 11px;
             font-weight: bold;
@@ -124,7 +117,6 @@
             height: 15px;
         }
 
-        /* Büyük Dijital Saat / Zaman Göstergesi */
         .lcd-main-row {
             display: flex;
             justify-content: space-between;
@@ -147,7 +139,6 @@
             font-family: 'Courier New', Courier, monospace;
         }
 
-        /* Casio Tarzı Özelleştirilmiş İlerleme Çubuğu */
         #progressBar {
             width: 100%;
             -webkit-appearance: none;
@@ -174,7 +165,6 @@
             display: none;
         }
 
-        /* Dosya Yükleme Alanı */
         label {
             display: block;
             padding: 10px;
@@ -195,7 +185,6 @@
             background-color: #333;
         }
 
-        /* Casio Buton Grubu */
         .controls {
             display: flex;
             gap: 6px;
@@ -222,7 +211,6 @@
             color: #f0a500;
         }
 
-        /* Kadran Altı Şerit (Kırmızı WR Logolu) */
         .casio-footer-bar {
             display: flex;
             justify-content: space-between;
@@ -240,12 +228,11 @@
         }
 
         .wr-logo {
-            color: #ff3366; /* İkonik Pembe/Kırmızı WR Logosu */
+            color: #ff3366;
             font-style: italic;
             font-size: 12px;
         }
 
-        /* Şarkı Listesi (LCD Benzeri Tema) */
         #playlist {
             list-style: none;
             padding: 4px;
@@ -257,7 +244,7 @@
             overflow-y: auto;
             text-align: left;
             font-size: 12px;
-            color: #00ccff; /* Casio Ekran Aydınlatması Rengi */
+            color: #00ccff;
         }
 
         #playlist::-webkit-scrollbar {
@@ -274,10 +261,23 @@
         #playlist li {
             padding: 8px 6px;
             border-bottom: 1px solid #1a222d;
-            cursor: pointer;
+            cursor: grab;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            user-select: none;
+        }
+
+        #playlist li:active {
+            cursor: grabbing;
+        }
+
+        #playlist li.dragging {
+            opacity: 0.4;
+            background-color: #1a222d;
         }
 
         #playlist li.active {
@@ -285,6 +285,56 @@
             background-color: #0055aa;
             font-weight: bold;
             border-radius: 4px;
+        }
+
+        .track-info-group {
+            display: flex;
+            align-items: center;
+            overflow: hidden;
+            flex: 1;
+
+            pointer-events: none;
+        }
+
+        .track-title-text {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .item-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: 8px;
+        }
+
+        .delete-btn {
+            background: none;
+            border: none;
+            color: #ff3366;
+            font-weight: bold;
+            font-size: 11px;
+            cursor: pointer;
+            padding: 2px 4px;
+            border-radius: 3px;
+            opacity: 0.6;
+            transition: opacity 0.2s, background 0.2s;
+        }
+
+        .delete-btn:hover {
+            opacity: 1;
+            background-color: rgba(255, 51, 102, 0.2);
+        }
+
+        .drag-handle {
+            font-size: 10px;
+            color: #555;
+            cursor: grab;
+        }
+
+        #playlist li.active .drag-handle {
+            color: #ccc;
         }
     </style>
 </head>
@@ -332,7 +382,7 @@
             <div class="controls">
                 <button id="prevTrack"><<</button>
                 <button id="playPause">PLAY</button>
-                <button id="nextTrack">>></button>
+                <button id="nextTrack">>> </button>
             </div>
 
             <div class="controls">
@@ -367,8 +417,8 @@
         let isShuffle = false;
         let isDragging = false;
         let db = null;
+        let draggedItem = null;
 
-        // --- INDEXEDDB VERİTABANI AYARLARI ---
         const dbName = "CasioPlayerDB";
         const request = indexedDB.open(dbName, 1);
 
@@ -398,13 +448,10 @@
 
                 tracks = getAllRequest.result.map(item => {
                     const fileURL = URL.createObjectURL(item.file);
-                    return { id: item.id, name: item.name, url: fileURL };
+                    return { id: item.id, name: item.name, url: fileURL, file: item.file };
                 });
 
-                playlist.innerHTML = "";
-                tracks.forEach((track, index) => {
-                    renderTrackInUI(track, index);
-                });
+                renderAllTracks();
 
                 if (tracks.length > 0 && currentTrackIndex === -1) {
                     trackNameDisplay.textContent = "CASIO CHRONO READY";
@@ -428,39 +475,135 @@
             store.delete(id);
         }
 
+        function updateDBOrder() {
+            const transaction = db.transaction(["tracks"], "readwrite");
+            const store = transaction.objectStore("tracks");
+            store.clear().onsuccess = () => {
+                tracks.forEach(track => {
+                    store.add({ name: track.name, file: track.file });
+                });
+            };
+        }
+
+        function renderAllTracks() {
+            playlist.innerHTML = "";
+            tracks.forEach((track, index) => {
+                renderTrackInUI(track, index);
+            });
+        }
+
+        function removeTrackAtIndex(index) {
+            const track = tracks[index];
+            if (!track) return;
+
+            const cleanName = track.name.replace(/\.(mp3|wav)$/i, '');
+            if (!confirm(`"${cleanName}" şarkısını silmek istediğinize emin misiniz?`)) {
+                return;
+            }
+
+            deleteTrackFromDB(track.id);
+
+            if (index === currentTrackIndex) {
+                audioPlayer.pause();
+                audioPlayer.src = "";
+                playPauseButton.classList.remove('active');
+                playPauseButton.textContent = 'PLAY';
+                trackNameDisplay.textContent = "STOPPED";
+                currentTrackIndex = -1;
+            } else if (index < currentTrackIndex) {
+                currentTrackIndex--;
+            }
+
+            URL.revokeObjectURL(track.url);
+            tracks.splice(index, 1);
+            renderAllTracks();
+        }
+
         function renderTrackInUI(track, index) {
             const listItem = document.createElement('li');
+            listItem.draggable = true;
+            listItem.dataset.index = index;
+
             const cleanName = track.name.replace(/\.(mp3|wav)$/i, '');
-            listItem.textContent = `${(index + 1).toString().padStart(2, '0')} ${cleanName}`;
-            listItem.title = "Silmek için çift tıklayın";
-            
+
+            const trackInfo = document.createElement('div');
+            trackInfo.className = 'track-info-group';
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'track-title-text';
+            nameSpan.textContent = `${(index + 1).toString().padStart(2, '0')} ${cleanName}`;
+
+            trackInfo.appendChild(nameSpan);
+
+            const actionsDiv = document.createElement('div');
+            actionsDiv.className = 'item-actions';
+
+            const deleteBtn = document.createElement('button');
+            deleteBtn.className = 'delete-btn';
+            deleteBtn.textContent = '✕';
+            deleteBtn.title = "Şarkıyı sil";
+
+            deleteBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                removeTrackAtIndex(index);
+            });
+
+            const handleSpan = document.createElement('span');
+            handleSpan.className = 'drag-handle';
+            handleSpan.textContent = '☰';
+            handleSpan.style.pointerEvents = 'none';
+
+            actionsDiv.appendChild(deleteBtn);
+            actionsDiv.appendChild(handleSpan);
+
+            listItem.appendChild(trackInfo);
+            listItem.appendChild(actionsDiv);
+
+            if (index === currentTrackIndex) {
+                listItem.classList.add('active');
+            }
+
+            listItem.title = "Çalmak için tıklayın, taşımak için sürükleyin";
+
             listItem.addEventListener('click', () => {
                 currentTrackIndex = index;
                 playTrack(currentTrackIndex);
             });
-            
-            listItem.addEventListener('dblclick', () => {
-                deleteTrackFromDB(track.id);
-                
-                if (index === currentTrackIndex) {
-                    audioPlayer.pause();
-                    audioPlayer.src = "";
-                    playPauseButton.classList.remove('active');
-                    playPauseButton.textContent = 'PLAY';
-                    trackNameDisplay.textContent = "STOPPED";
-                    currentTrackIndex = -1;
-                } else if (index < currentTrackIndex) {
-                    currentTrackIndex--;
+
+            listItem.addEventListener('dragstart', (e) => {
+                draggedItem = listItem;
+                listItem.classList.add('dragging');
+                e.dataTransfer.effectAllowed = 'move';
+            });
+
+            listItem.addEventListener('dragend', () => {
+                listItem.classList.remove('dragging');
+                draggedItem = null;
+            });
+
+            listItem.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+            });
+
+            listItem.addEventListener('drop', (e) => {
+                e.preventDefault();
+                if (draggedItem && draggedItem !== listItem) {
+                    const oldIndex = parseInt(draggedItem.dataset.index);
+                    const newIndex = parseInt(listItem.dataset.index);
+
+                    const currentTrack = tracks[currentTrackIndex];
+
+                    const movedTrack = tracks.splice(oldIndex, 1)[0];
+                    tracks.splice(newIndex, 0, movedTrack);
+
+                    if (currentTrackIndex !== -1) {
+                        currentTrackIndex = tracks.indexOf(currentTrack);
+                    }
+
+                    updateDBOrder();
+                    renderAllTracks();
                 }
-                
-                URL.revokeObjectURL(track.url);
-                tracks.splice(index, 1);
-                listItem.remove();
-                
-                Array.from(playlist.children).forEach((li, i) => {
-                    const cName = tracks[i].name.replace(/\.(mp3|wav)$/i, '');
-                    li.textContent = `${(i + 1).toString().padStart(2, '0')} ${cName}`;
-                });
             });
 
             playlist.appendChild(listItem);
@@ -597,8 +740,6 @@
             if (repeatMode === 'one') { playTrack(currentTrackIndex); } 
             else { nextTrack(); }
         }
-
-        const currentTimeDisplay = document.getElementById('currentTime');
 
         audioPlayer.addEventListener('timeupdate', () => {
             if (!isDragging && audioPlayer.duration) {
